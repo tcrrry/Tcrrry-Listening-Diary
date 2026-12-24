@@ -6,8 +6,8 @@
 
 ## 下载 v1.4.2
 
-[![下载听歌日记 APK](docs/download-app.svg)](https://github.com/tcrrry/Tcrrry-Listening-Diary/releases/download/v1.4.2/Listening-Diary-v1.4.2.apk)
-[![下载 AM++ 采集器 ZIP](docs/download-collector.svg)](https://github.com/tcrrry/Tcrrry-Listening-Diary/releases/download/v1.4.2/Listening-Diary-Collector-v1.0.3.zip)
+[![下载听歌日记 APK](docs/download-app-v1.4.2.svg)](https://github.com/tcrrry/Tcrrry-Listening-Diary/releases/download/v1.4.2/Listening-Diary-v1.4.2.apk)
+[![下载 AM++ 采集器 ZIP](docs/download-collector-v1.0.3.svg)](https://github.com/tcrrry/Tcrrry-Listening-Diary/releases/download/v1.4.2/Listening-Diary-Collector-v1.0.3.zip)
 
 [![下载网页采集扩展 ZIP](docs/download-web.svg)](https://github.com/tcrrry/Tcrrry-Listening-Diary/releases/download/v1.4.2/Listening-Diary-Web-Extension-v0.6.2.zip)
 
