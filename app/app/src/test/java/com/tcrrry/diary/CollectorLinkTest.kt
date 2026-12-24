@@ -37,5 +37,35 @@ class CollectorLinkTest {
     @Test fun requestCarriesUriGrantWithoutChangingBroadcastFilterMatching(){link.start(true);val intent=sent.single();assertNull(intent.data);assertEquals(BridgeIdentity.URI,intent.clipData!!.getItemAt(0).uri);assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION!=0);assertTrue(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION!=0)}
     @Test fun timeoutRecoversAutomaticallyWhileForegroundAndStopsWithScreen(){link.start(true);advance(CollectorLink.WAIT_MS+100);assertFalse(link.syncing);val before=sent.size;advance(CollectorLink.STALE_MS);assertTrue(sent.size>before);link.stop();val stopped=sent.size;advance(60000);assertEquals(stopped,sent.size)}
     @Test fun freshHeartbeatAvoidsExtraAutomaticRequests(){context.getSharedPreferences("diary",0).edit().putLong("last_sync",System.currentTimeMillis()+120000).commit();link.start(true);received();advance(60000);assertEquals(1,sent.size)}
+    private fun batch(rows:Boolean){
+        context.getSharedPreferences("diary",0).edit().putBoolean("collector_has_rows",rows).commit()
+        received();link.received()
+    }
+    @Test fun boundedBatchesResumeAfterSilenceUntilEmptyAck(){
+        link.start(true)
+        repeat(36){batch(true);advance(50)}
+        assertTrue(link.syncing);assertEquals(1,sent.size)
+        advance(1600);assertEquals(2,sent.size)
+        batch(true);batch(false);advance(3000)
+        assertFalse(link.syncing);assertEquals(2,sent.size)
+    }
+    @Test fun coalescedProgressAndLegacyCollector(){
+        link.start(true)
+        val prefs=context.getSharedPreferences("diary",0)
+        prefs.edit().putLong("transfer_rows",32L).commit();batch(true)
+        assertEquals(32L,link.transferred);assertEquals(-1L,link.remaining)
+        prefs.edit().putLong("transfer_rows",1152L).putLong("transfer_remaining",623L).commit();batch(true)
+        advance(1600);assertEquals(1152L,link.transferred);assertEquals(623L,link.remaining)
+        prefs.edit().putLong("transfer_rows",0L).putLong("transfer_remaining",0L).commit();batch(false)
+        assertFalse(link.syncing);assertEquals(0L,link.transferred)
+    }
+    @Test fun noContinuationAfterStop(){
+        link.start(true);batch(true);link.stop();advance(5000);assertEquals(1,sent.size)
+    }
+    @Test fun pollingAlsoContinuesNonemptyBatch(){
+        link.start(true)
+        context.getSharedPreferences("diary",0).edit().putBoolean("collector_has_rows",true).commit()
+        received();advance(2200);assertTrue(link.syncing);assertEquals(2,sent.size)
+    }
     @Test fun approvalFailureDoesNotSendOrPretendToSucceed(){link.request{throw SecurityException()};assertTrue(sent.isEmpty());assertFalse(link.syncing);assertTrue(link.status!!.contains("连接未完成"))}
 }

@@ -16,6 +16,9 @@ public class DeviceRouteStoreTest {
    clock.accept(sample(1010000,11000,10000,"Speaker"),"route");
    clock.accept(sample(1020000,21000,20000,"Speaker"),"tick");
    JSONArray rows=store.syncBatch(0,32).getJSONArray("spans");
+   assertEquals(2,store.pendingRows(0,0,true));
+   assertEquals(1,store.pendingRows(rows.getJSONObject(0).getLong("sync_rev"),0,false));
+   assertEquals(0,store.pendingRows(rows.getJSONObject(1).getLong("sync_rev"),0,true));
    assertEquals(2,rows.length());assertEquals("Headphones",rows.getJSONObject(0).getString("device"));
    assertEquals("Speaker",rows.getJSONObject(1).getString("device"));
    assertEquals(rows.getJSONObject(0).getString("visit"),rows.getJSONObject(1).getString("visit"));

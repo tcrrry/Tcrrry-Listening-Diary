@@ -71,6 +71,11 @@ final class DiaryStore implements AutoCloseable {
         return j;
     }
     JSONObject backup()throws JSONException{return new JSONObject().put("schemaVersion",1).put("plugin","com.tcrrry.listeningdiary").put("exportedAt",System.currentTimeMillis()).put("tracks",rows("SELECT * FROM tracks")).put("spans",rows("SELECT * FROM spans ORDER BY id")).put("events",rows("SELECT * FROM events ORDER BY seq"));}
+    long pendingRows(long after,long eventAfter,boolean events){
+        long count=android.database.DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM spans WHERE sync_rev>?",new String[]{Long.toString(after)});
+        if(events)count+=android.database.DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM events WHERE seq>?",new String[]{Long.toString(eventAfter)});
+        return count;
+    }
     JSONObject syncBatch(long after,int limit)throws JSONException{return syncBatch(after,0,limit);}
     JSONObject syncBatch(long after,long eventAfter,int limit)throws JSONException{
         JSONArray spans=rows("SELECT sync_id id,visit,track,day,zone,start,end,ms,sync_rev,device,route_source,volume_pct FROM spans WHERE sync_rev>? ORDER BY sync_rev LIMIT ?",Long.toString(after),Integer.toString(Math.max(1,Math.min(limit,64))));

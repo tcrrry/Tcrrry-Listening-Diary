@@ -229,7 +229,7 @@ private fun duration(ms:Long)=if(ms<60000)"${ms/1000} 秒" else if(ms<3600000)"$
                 Text("让音乐留下痕迹",fontSize=26.sp,fontWeight=FontWeight.Bold)
                 Button(onClick={c.connect()},enabled=!c.syncing,modifier=Modifier.fillMaxWidth()){Text(if(c.syncing)"正在同步…" else if(c.approved)"重新确认连接" else "连接 AM++ 采集器")}
                 Text(if(c.approved)"已授权 AM++ · ${if(c.collectorLink.lastSync>0)"最近同步 ${diaryClock(c.collectorLink.lastSync,c.use12Hour)}" else "等待首次同步"}" else "先允许本机 AM++ 提供播放记录，再启用采集插件。",color=Muted)
-                c.syncStatus?.let{Text(it,fontSize=14.sp,color=Muted)}
+                if(c.syncing)TransferProgress(c) else c.syncStatus?.let{Text(it,fontSize=14.sp,color=Muted)}
                 if(c.approved)OutlinedButton(onClick={c.openHost()},modifier=Modifier.fillMaxWidth().testTag("open-am-sync")){Text("打开 AM++，恢复采集同步")}
                 Text("插件负责本机记录；App 负责展示。即使 App 关闭，启用的插件仍会采集。安装后首次同步可能需要稍等，旧记录会从插件补传。",color=Muted,fontSize=13.sp)
                 HorizontalDivider(color=Color.White.copy(alpha=.1f))
@@ -326,12 +326,26 @@ private fun duration(ms:Long)=if(ms<60000)"${ms/1000} 秒" else if(ms<3600000)"$
     if(editAddress)AlertDialog(onDismissRequest={editAddress=false},title={Text("修改连接地址")},text={OutlinedTextField(value=editedAddress,onValueChange={editedAddress=it.take(15)},singleLine=true,label={Text("对方局域网 IPv4 地址")})},confirmButton={TextButton(onClick={if(c.lanManualAddress(editedAddress))editAddress=false}){Text("保存")}},dismissButton={TextButton(onClick={editAddress=false}){Text("取消")}})
 }
 
+@Composable private fun TransferProgress(c:DiaryController){
+    val done=c.collectorLink.transferred
+    val left=c.collectorLink.remaining
+    val fraction=if(done>0 && left>=0) (done.toDouble()/(done.toDouble()+left)).toFloat() else null
+    Column(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=10.dp).testTag("diary-transfer"),horizontalAlignment=Alignment.CenterHorizontally){
+        Text(when{done==0L->"正在连接采集器…";left==0L->"正在确认传输结果…";else->"正在传输听歌记录…"},fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+        Spacer(Modifier.height(10.dp))
+        val bar=Modifier.fillMaxWidth().height(5.dp).clip(CircleShape)
+        if(fraction==null)LinearProgressIndicator(modifier=bar,color=Accent,trackColor=Accent.copy(alpha=.14f))
+        else LinearProgressIndicator(progress={fraction},modifier=bar,color=Accent,trackColor=Accent.copy(alpha=.14f))
+        if(done>0)Text(if(fraction==null)"已接收 ${done} 条" else "${done} / ${done+left} 条  ·  ${(fraction*100).toInt()}%",Modifier.padding(top=7.dp),fontSize=12.sp,color=Muted)
+    }
+}
+
 @Composable private fun PeriodLoadingPage(c:DiaryController,b:Backdrop,period:DiaryRange,calendar:()->Unit,settings:()->Unit){
     Column(Modifier.fillMaxSize().statusBarsPadding().testTag("period-loading-page").padding(horizontal=20.dp)){
         Row(Modifier.padding(top=13.dp),verticalAlignment=Alignment.CenterVertically){Text(periodHeader(c.day,period),Modifier.weight(1f).press(calendar),fontSize=14.sp,color=Muted)}
         Row(Modifier.padding(top=9.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically){Text("听歌日记",Modifier.weight(1f),fontSize=34.sp,fontWeight=FontWeight.ExtraBold);Box(Modifier.size(40.dp).background(Muted.copy(alpha=.08f),CircleShape).press(settings),contentAlignment=Alignment.Center){DiaryGlyph("more",Modifier.size(23.dp),label="设置")}}
         AppPeriodPicker(c,b)
-        Box(Modifier.fillMaxWidth().height(260.dp),contentAlignment=Alignment.Center){Text("正在读取所选周期…",fontSize=13.sp,color=Muted)}
+        Box(Modifier.fillMaxWidth().height(260.dp),contentAlignment=Alignment.Center){if(c.syncing)TransferProgress(c) else Text("正在读取所选周期…",fontSize=13.sp,color=Muted)}
     }
 }
 
@@ -527,14 +541,15 @@ private fun duration(ms:Long)=if(ms<60000)"${ms/1000} 秒" else if(ms<3600000)"$
                 }
             }
             item("covers"){Box(Modifier.fillMaxWidth().height(galleryHeight).graphicsLayer{translationY=scroll*.45f+pull*.5f;scaleX=1f+pull/1800f;scaleY=scaleX}){
-                if(covers.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("下一段音乐记忆，正在路上",fontSize=16.sp,color=Muted)}
+                if(covers.isEmpty())Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){if(c.syncing)TransferProgress(c) else Text("下一段音乐记忆，正在路上",fontSize=16.sp,color=Muted)}
                 else key(c.day,period){CoverGallery(c,covers,open,shared,visibility,onTint,allowAuto&&c.periodSwipePosition==null&&galleryVisible&&!historyOpen&&artistSheet==null&&!rhythmSheet,{galleryArc=it},segments=r.segments,periodVisibility=periodVisibility,summaryVisibility=summaryVisibility)}
             }}
             sheetItem("summary",top=true){
+                if(covers.isNotEmpty()&&c.syncing&&c.collectorLink.transferred>0)TransferProgress(c)
                 ListeningStats(r,with(shared){Modifier.sharedBounds(rememberSharedContentState("period-stats"),periodVisibility,enter=fadeIn(tween(120)),exit=fadeOut(tween(120)),boundsTransform={_,_->tween(320,easing=LinearEasing)})}.padding(horizontal=20.dp).padding(bottom=12.dp)){c.notice=it}
                 if(c.loading&&r.history.isEmpty())Text("正在读取所选日期…",Modifier.padding(horizontal=20.dp).padding(bottom=8.dp),fontSize=12.sp,color=Muted)
                 if(r.importedRows>0)Text(if(r.missingTitles>0)"含 Apple 导入记录 · ${r.missingTitles}次未提供曲名（保留时长与历史）"else "含 Apple 导入记录",Modifier.padding(horizontal=20.dp).padding(bottom=8.dp).press(settings),fontSize=11.sp,color=Muted)
-                if(!c.loading&&(c.demo||c.error!=null||(r.lastSync==0L&&r.history.isEmpty())))Text(when{c.demo->"交互演示 · 示例记录";c.error!=null->c.error!!;else->"等待采集器同步 · 点击连接"},Modifier.padding(horizontal=20.dp).padding(bottom=10.dp).press(settings),fontSize=11.sp,color=Muted)
+                if(!c.syncing&&!c.loading&&(c.demo||c.error!=null||(r.lastSync==0L&&r.history.isEmpty())))Text(when{c.demo->"交互演示 · 示例记录";c.error!=null->c.error!!;else->"等待采集器同步 · 点击连接"},Modifier.padding(horizontal=20.dp).padding(bottom=10.dp).press(settings),fontSize=11.sp,color=Muted)
             }
             sheetItem("hours"){
                 Column(Modifier.padding(horizontal=16.dp).padding(bottom=12.dp).historyPanel().clip(RoundedCornerShape(19.dp)).background(Accent.copy(alpha=.045f)).padding(horizontal=14.dp,vertical=12.dp)){

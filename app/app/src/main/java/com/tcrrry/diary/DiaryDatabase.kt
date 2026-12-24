@@ -869,7 +869,12 @@ class DiaryDatabase private constructor(private val context:Context,private val 
         if(changed&&firstSpanChanged)preferences.edit().putLong("first_span_revision",preferences.getLong("first_span_revision",0)+1).commit()
         if(catalogChanged){nativeCatalogVersion++;preferences.edit().putLong("catalog_revision",nativeCatalogVersion).commit()}
         if(changed){bumpRevision(if(lanIncremental)hasImportedRows else importing||hasImportedRows);if(hasImportedRows)importedCache=null}
-        if(!importing)preferences.edit().putString("approved_source",source).putLong("last_sync",System.currentTimeMillis()).putLong("sync_serial",preferences.getLong("sync_serial",0)+1).putString("now_title",payload.optString("nowTitle")).putString("now_track_id",payload.optString("nowTrackId").takeIf{it.length<=2048}?:"").putString("record_state",payload.optString("status")).apply()
+        // Keep progress alongside the serial so coalesced provider callbacks lose no rows.
+        val batchRows=spans.length().toLong()+events.length()
+        val receivedRows=if(batchRows==0L)0L else preferences.getLong("transfer_rows",0L)+batchRows
+        if(!importing)preferences.edit().putLong("transfer_rows",receivedRows)
+            .putLong("transfer_remaining",payload.optLong("remainingRows",-1L))
+            .putString("approved_source",source).putLong("last_sync",System.currentTimeMillis()).putBoolean("collector_has_rows",spans.length()>0||events.length()>0).putLong("sync_serial",preferences.getLong("sync_serial",0)+1).putString("now_title",payload.optString("nowTitle")).putString("now_track_id",payload.optString("nowTrackId").takeIf{it.length<=2048}?:"").putString("record_state",payload.optString("status")).apply()
         var artSaved=0
         payload.optJSONArray("art")?.let {art->for(i in 0 until minOf(8,art.length()))runCatching{val item=art.getJSONObject(i);val bytes=android.util.Base64.decode(item.getString("jpeg"),android.util.Base64.DEFAULT);require(bytes.size<=200000);val options=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true};android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,options);require(options.outWidth in 1..2048&&options.outHeight in 1..2048);java.io.File(images,ArtworkKeys.hash(item.getString("id"))+".jpg").let{file->if(!file.exists()){val temp=java.io.File.createTempFile("native-",".tmp",images);try{temp.writeBytes(bytes);java.nio.file.Files.move(temp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);artSaved++}finally{temp.delete()}}}}}
         if(artSaved>0){cachedNeededArt=null;preferences.edit().putInt("art_epoch",preferences.getInt("art_epoch",0)+1).apply()}

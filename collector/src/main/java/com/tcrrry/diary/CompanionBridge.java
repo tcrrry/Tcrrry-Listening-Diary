@@ -20,9 +20,14 @@ final class CompanionBridge {
             Bundle hello=client.call("hello",null,null);if(hello==null||!hello.getBoolean("approved")){status="请在听歌日记 App 中允许此 AM++ 提供记录";return;}
             JSONArray needed=new JSONArray(hello.getString("neededArt","[]"));
             String generation=hello.getString("generation","");if(!generation.equals(preferences.getString("generation",""))){SharedPreferences.Editor reset=preferences.edit().putString("generation",generation).putLong("revision",0).putLong("event_revision",0);for(String key:preferences.getAll().keySet())if(key.startsWith("art_"))reset.remove(key);reset.commit();}
-            long after=preferences.getLong("revision",0),eventAfter=preferences.getLong("event_revision",0);boolean eventSupport=hello.getInt("eventSupport",0)>=1;int sent=0;
+            long after=preferences.getLong("revision",0),eventAfter=preferences.getLong("event_revision",0);boolean eventSupport=hello.getInt("eventSupport",0)>=1;int sent=0;long remainingRows=-1;
             for(int batch=0;batch<(force?32:4);batch++){
                 JSONObject payload=store.syncBatch(after,eventAfter,32);if(eventSupport)payload.put("eventsSince",eventsSince);else payload.remove("events");payload.put("sourceId",source).put("nowTitle",title).put("nowTrackId",trackId).put("status",playback);JSONArray tracks=payload.getJSONArray("tracks"),images=new JSONArray();
+                // All writes run on the same worker. Count once per nonempty drain.
+                int batchRows=payload.getJSONArray("spans").length()+(eventSupport?payload.getJSONArray("events").length():0);
+                if(remainingRows<0)remainingRows=batchRows==0?0:store.pendingRows(after,eventAfter,eventSupport);
+                remainingRows=Math.max(0,remainingRows-batchRows);
+                payload.put("remainingRows",remainingRows);
                 LinkedHashSet<String> candidates=new LinkedHashSet<>();for(int i=0;i<needed.length();i++)candidates.add(needed.getString(i));
                 for(int i=0;i<tracks.length();i++){String id=tracks.getJSONObject(i).getString("id");File image=new File(art,DiaryPlugin.artKey(id)+".jpg");if(image.isFile()&&preferences.getLong("art_"+DiaryPlugin.artKey(id),0)!=image.lastModified())candidates.add(id);}
                 int imageBytes=0;Map<String,Long> delivered=new HashMap<>();
